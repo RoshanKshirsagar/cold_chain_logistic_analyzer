@@ -9,17 +9,15 @@ from langchain_core.tools import tool
 from langchain_openai import OpenAIEmbeddings
 from langchain_pinecone import PineconeVectorStore
 
-# ==========================================
-# 1. ENVIRONMENT & DYNAMIC INDEX ATTACHMENT
-# ==========================================
+
 script_dir = Path(__file__).resolve().parent
 project_root = script_dir.parent  
 
-load_dotenv(dotenv_path=project_root / ".env")
 
+load_dotenv(dotenv_path=project_root / ".env")
 PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
 
-
+# loading huggingface embeddings
 def get_cached_huggingface_embeddings(model_name: str):
     """
     Loads and locks the HuggingFace model weights into the machine's global RAM.
@@ -30,7 +28,7 @@ def get_cached_huggingface_embeddings(model_name: str):
     # We wrap the inner call with st.cache_resource dynamically 
     @st.cache_resource(show_spinner=False)
     def _load_model(name: str):
-        print(f"🧠 MEMORY SEED: Permanently caching local model [{name}] in global RAM...")
+        print(f" MEMORY SEED: Permanently caching local model [{name}] in global RAM...")
         from langchain_huggingface import HuggingFaceEmbeddings
         return HuggingFaceEmbeddings(
             model_name=name,
@@ -49,13 +47,13 @@ if not PINECONE_API_KEY:
     raise ValueError("CRITICAL: Ensure PINECONE_API_KEY is present in your active .env profile.")
 
 if EMBEDDINGS_MODEL_SETTING == "OPENAI":
-    print("🤖 Mode: Connecting to Cloud OpenAI Index (1536 Dim Space)...")
+    print("Mode: Connecting to Cloud OpenAI Index (1536 Dim Space)...")
     embeddings = OpenAIEmbeddings()
     INDEX_NAME = "fde-sop-index-openai"
 else :
     local_model_target = os.getenv("Local_Embedding_Model", "BAAI/bge-m3").strip()
     
-    print(f"🤗 Mode: Connecting to Local Fallback [{local_model_target}] Index (1024 Dim Space)...")
+    print(f"Mode: Connecting to Local Fallback [{local_model_target}] Index (1024 Dim Space)...")
 
     try:
         import streamlit as st
@@ -73,10 +71,7 @@ else :
 vector_store = PineconeVectorStore(index_name=INDEX_NAME, embedding=embeddings)
 retriever = vector_store.as_retriever(search_kwargs={"k": 2})
 
-# ==========================================
-# 2. CORE FDE AGENT TOOLS
-# ==========================================
-
+# tool for quering database 
 @tool
 def query_telemetry_db(sql_query: str) -> str:
     """
@@ -120,6 +115,7 @@ def query_telemetry_db(sql_query: str) -> str:
     except Exception as e:
         return f"Database Error: {str(e)}"
 
+# tool for fetching realtime weather conditions based on locations
 @tool
 def fetch_corridor_conditions(latitude: float, longitude: float) -> str:
     """
@@ -148,6 +144,7 @@ def fetch_corridor_conditions(latitude: float, longitude: float) -> str:
     except Exception as e:
         return f"Corridor API Communication Failure: {str(e)}"
 
+# tool for retriving relevant document chunk from SOP ask for query
 @tool
 def search_compliance_sop(query: str) -> str:
     """
@@ -165,16 +162,3 @@ def search_compliance_sop(query: str) -> str:
         return f"--- COMPLIANCE SOP CONTEXT ---\n{formatted_context}\n------------------------------"
     except Exception as e:
         return f"Vector Store Retrieval Error: {str(e)}"
-
-# ==========================================
-# 3. LOCAL VERIFICATION
-# ==========================================
-if __name__ == "__main__":
-    print("\n--- Testing Tool 1: SQL Telemetry View ---")
-    print(query_telemetry_db.invoke("SELECT TOP 2 Latitude, Longitude, Current_Temperature_C FROM FDE_VIEWS.VW_ACTIVE_FLEET"))
-    
-    print("\n--- Testing Tool 2: Live Corridor API ---")
-    print(fetch_corridor_conditions.invoke({"latitude": 33.77, "longitude": -118.19}))
-    
-    print("\n--- Testing Tool 3: Pinecone Vector Retrieval ---")
-    print(search_compliance_sop.invoke("What are the temperature rules for fresh perishables?"))
